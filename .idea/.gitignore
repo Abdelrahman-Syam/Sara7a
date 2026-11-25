@@ -1,3 +1,45 @@
 # Default ignored files
 /shelf/
 /workspace.xml
+
+# ==========================================
+# 1. JAVA & BUILD OUTPUTS
+# ==========================================
+*.class
+*.jar
+*.war
+*.ear
+*.log
+hs_err_pid*
+replay_pid*
+
+# Build directories (IntelliJ, Maven, Gradle)
+out/
+target/
+build/
+.gradle/
+
+# ==========================================
+# 2. INTELLIJ IDEA & WINDOWS OS
+# ==========================================
+.idea/
+*.iml
+*.iws
+*.ipr
+Thumbs.db
+desktop.ini
+
+# ==========================================
+# 3. LOCAL SQLITE DATABASE & SECRETS
+# ==========================================
+# Ignore your personal local database data (keep schema_sqlite.sql tracked!)
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Environment / API keys if added later
+.env
+.env.*

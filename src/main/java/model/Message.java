@@ -33,7 +33,7 @@ public class Message {
 
     @Override
     public int hashCode() {
-        return messageId != 0 ? messageId
+        return messageId != 0 ? Integer.hashCode(messageId) : System.identityHashCode(this);
     }
 
 }
