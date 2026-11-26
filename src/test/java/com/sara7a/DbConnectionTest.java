@@ -1,82 +1,75 @@
 package com.sara7a;
 
+import model.Message;
+import model.User;
 import storage.DatabaseManager;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DatabaseMetaData;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.ArrayList;
-import java.util.List;
+import java.time.LocalDateTime;
 
+/** Manual integration check for SQLite connection and persistence. */
 public class DbConnectionTest {
 
-    public static void main(String[] args) {
-        DatabaseManager dbManager = new DatabaseManager();
+    public static void main(String[] args) throws Exception {
+        Path tempDatabase = Files.createTempFile("sara7a-persistence-", ".db");
+        String url = "jdbc:sqlite:" + tempDatabase.toAbsolutePath();
 
-        System.out.println("=== Sara7a SQLite Connection Test ===");
+        try {
+            DatabaseManager manager = new DatabaseManager(url);
+            manager.loadDataAtStartup(); // Also verifies schema initialization on an empty database.
+            insertSampleData(manager);
 
-        try (Connection conn = dbManager.connect()) {
-            System.out.println("[OK] Connected to SQLite database.");
+            manager.loadDataAtStartup();
+            verifyLoadedData(manager);
+            manager.saveDataAtShutdown();
 
-            // 1. Verify PRAGMA foreign_keys is ON
-            try (Statement stmt = conn.createStatement();
-                 ResultSet rs = stmt.executeQuery("PRAGMA foreign_keys;")) {
-                if (rs.next()) {
-                    int fkEnabled = rs.getInt(1);
-                    System.out.println("[INFO] PRAGMA foreign_keys = " + fkEnabled
-                            + (fkEnabled == 1 ? " (ON)" : " (OFF - check DatabaseManager.connect())"));
-                }
-            }
+            DatabaseManager reloadedManager = new DatabaseManager(url);
+            reloadedManager.loadDataAtStartup();
+            verifyLoadedData(reloadedManager);
 
-            // 2. List tables found in the database
-            List<String> tables = getTableNames(conn);
-            if (tables.isEmpty()) {
-                System.out.println("[WARN] No tables found yet. Run your schema SQL script.");
-            } else {
-                System.out.println("[INFO] Tables found: " + tables);
-                printRowCounts(conn, tables);
-            }
-
-        } catch (SQLException e) {
-            System.err.println("[FAIL] Database error: " + e.getMessage());
-            e.printStackTrace();
-            return;
+            System.out.println("[OK] SQLite connection, schema initialization, load, save, and reload passed.");
+        } finally {
+            Files.deleteIfExists(tempDatabase);
         }
-
-        // 3. Test startup load & shutdown save entry points
-        dbManager.loadDataAtStartup();
-        dbManager.saveDataAtShutdown();
-
-        System.out.println("=== Test Complete ===");
     }
 
-    private static List<String> getTableNames(Connection conn) throws SQLException {
-        List<String> tables = new ArrayList<>();
-        DatabaseMetaData metaData = conn.getMetaData();
-        try (ResultSet rs = metaData.getTables(null, null, "%", new String[]{"TABLE"})) {
-            while (rs.next()) {
-                String tableName = rs.getString("TABLE_NAME");
-                if (!tableName.startsWith("sqlite_")) {
-                    tables.add(tableName);
-                }
+    private static void insertSampleData(DatabaseManager manager) throws Exception {
+        try (Connection conn = manager.connect()) {
+            conn.setAutoCommit(false);
+            try (Statement stmt = conn.createStatement()) {
+                stmt.executeUpdate("INSERT INTO users(user_id, username, password) VALUES " +
+                        "(1, 'alice', 'test-a'), (2, 'bob', 'test-b')");
+                stmt.executeUpdate("INSERT INTO contacts(owner_id, contact_id) VALUES (1, 2)");
+                stmt.executeUpdate("INSERT INTO messages(message_id, sender_id, receiver_id, content, is_read, sent_at) " +
+                        "VALUES (10, 1, 2, 'Hello Bob', 0, '2026-11-25T12:00:00')");
+                stmt.executeUpdate("INSERT INTO favorites(user_id, message_id) VALUES (2, 10)");
+                conn.commit();
+            } catch (Exception e) {
+                conn.rollback();
+                throw e;
             }
         }
-        return tables;
     }
 
-    private static void printRowCounts(Connection conn, List<String> tables) {
-        for (String table : tables) {
-            String sql = "SELECT COUNT(*) FROM " + table;
-            try (Statement stmt = conn.createStatement();
-                 ResultSet rs = stmt.executeQuery(sql)) {
-                if (rs.next()) {
-                    System.out.println("       - " + table + ": " + rs.getInt(1) + " row(s)");
-                }
-            } catch (SQLException e) {
-                System.out.println("       - " + table + ": error reading count (" + e.getMessage() + ")");
-            }
-        }
+    private static void verifyLoadedData(DatabaseManager manager) {
+        User alice = manager.getUsers().get(1);
+        User bob = manager.getUsers().get(2);
+        require(manager.getUsers().size() == 2, "Expected two users");
+        require(alice != null && bob != null, "Expected Alice and Bob to be loaded");
+        require(alice.getContactIds().contains(2), "Expected Alice's contact to be preserved");
+        require(alice.getSentMessages().size() == 1, "Expected Alice's sent message to be loaded");
+        Message message = alice.getSentMessages().peekFirst();
+        require(message != null && message.getMessageId() == 10, "Expected message ID 10");
+        require(bob.getReceivedMessages().size() == 1, "Expected Bob's received message to be loaded");
+        require(bob.getFavoriteMessageIds().contains(10), "Expected Bob's favorite to be preserved");
+        require(LocalDateTime.of(2026, 11, 25, 12, 0).equals(message.getSentAt()),
+                "Expected the message timestamp to be preserved");
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
     }
 }
