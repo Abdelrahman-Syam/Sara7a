@@ -16,7 +16,7 @@ import java.util.Map;
 public class DatabaseManager {
 
     private static final String DB_URL = "jdbc:sqlite:sara7a.db";
-    private static final Path SCHEMA_PATH = Path.of("sql", "schema_sqlite.sql");
+    private static final String SCHEMA_RESOURCE = "/schema_sqlite.sql";
 
     private final String dbUrl;
 
@@ -35,6 +35,16 @@ public class DatabaseManager {
         Connection conn = DriverManager.getConnection(dbUrl);
         try (Statement stm = conn.createStatement()) {
             stm.execute("PRAGMA FOREIGN_KEYS = ON");
+        }
+        try {
+            initializeSchema(conn);
+        } catch (SQLException | IOException e) {
+            try {
+                conn.close();
+            } catch (SQLException closeError) {
+                e.addSuppressed(closeError);
+            }
+            throw new SQLException("Failed to initialize database schema", e);
         }
         return conn;
     }
@@ -73,8 +83,14 @@ public class DatabaseManager {
         }
     }
 
-    private void initializeSchema(Connection conn) throws IOException , SQLException {
-        String schema = Files.readString(SCHEMA_PATH);
+    private void initializeSchema(Connection conn) throws IOException, SQLException {
+        String schema;
+        try (var input = DatabaseManager.class.getResourceAsStream(SCHEMA_RESOURCE)) {
+            if (input == null) {
+                throw new IOException("Database schema resource not found: " + SCHEMA_RESOURCE);
+            }
+            schema = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
         try (Statement stm = conn.createStatement()) {
             for (String sql : schema.split(";")) {
                 String command = sql.strip();
