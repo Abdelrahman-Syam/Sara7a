@@ -9,7 +9,8 @@ import java.util.Base64;
 public class PasswordHasher {
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private PasswordHasher() {}
+    private PasswordHasher() {
+    }
 
     public static String hash(String password) {
         byte[] salt = new byte[16];
@@ -22,18 +23,24 @@ public class PasswordHasher {
     }
 
     public static boolean verify(String password, String storedValue) {
-        if (password == null || storedValue == null) {return false;}
+        if (password == null || storedValue == null) {
+            return false;
+        }
 
         try {
             String[] parts = storedValue.split(":", 2);
-            if (parts .length != 2) {return false;}
+            if (parts.length != 2) {
+                return false;
+            }
 
             byte[] salt = Base64.getDecoder().decode(parts[0]);
             byte[] expectedHash = Base64.getDecoder().decode(parts[1]);
             byte[] actualHash = sha256(salt, password);
 
             return MessageDigest.isEqual(expectedHash, actualHash);
-        } catch (IllegalArgumentException e) {return false;}
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     private static byte[] sha256(byte[] salt, String password) {
