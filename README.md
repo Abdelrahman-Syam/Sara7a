@@ -1,94 +1,73 @@
 # Sara7a
 
-A collaborative desktop messaging application built with **Java**, **JavaFX**, and **SQLite**.
-
-**Repository:** [github.com/Abdelrahman-Syam/Sara7a](https://github.com/Abdelrahman-Syam/Sara7a)
+Sara7a is a purple-themed JavaFX desktop application for anonymous messaging. Messages identify the sender by user ID. The app uses SQLite for persistent storage and loads the saved data at startup, keeps operations in memory while running, then saves the data when it closes.
 
 ## Features
 
-- **User Authentication:** Secure account registration and login system.
-- **Messaging:** Send and receive messages between registered users.
-- **Unread Message Tracking:** Keep track of new and unread messages at a glance.
-- **Contacts & Favorites:** Manage your contact list and mark frequent contacts as favorites.
-- **Search & Filtering:** Quickly locate specific conversations or messages using keyword-based search and filtering.
+- Register and sign in with a username and password. Passwords are stored as salted hashes.
+- Send messages to another registered user without first saving them as a contact.
+- View all received messages, including messages from users who are not contacts. Received message views show the sender's ID.
+- View sent messages, newest first, and undo the latest sent message.
+- Add a user to contacts only after receiving a message from that user.
+- Search and sort saved contacts. Contacts are sorted by the number of messages between the two users.
+- Remove a contact while keeping the conversation history.
+- View all messages in a conversation or filter it to messages received from that user.
+- Add and remove favorite messages, list favorites, and remove the oldest favorite.
 
-## Tech Stack
+## Technology
 
-- **Language:** Java 25
-- **Build:** Maven ([`pom.xml`](pom.xml))
-- **UI Framework:** JavaFX
-- **Database:** SQLite ([`org.xerial:sqlite-jdbc`](https://github.com/xerial/sqlite-jdbc) via Maven)
-- **IDE:** IntelliJ IDEA
+- Java 25
+- JavaFX 25
+- Maven
+- SQLite with SQLite JDBC
+- JUnit 5
+- Lombok
 
-## Project Structure
+JavaFX and the database driver are declared in Maven, so a separate JavaFX SDK setup is not required when running through Maven.
+
+## Project layout
 
 ```text
 Sara7a/
 ├── pom.xml
 ├── sql/
-│   └── schema_sqlite.sql      # Relational database schema
-├── src/
-│   ├── main/java/
-│   │   ├── model/             # Domain models (User, Message)
-│   │   └── storage/           # SQLite access (DatabaseManager)
-│   └── test/java/
-│       └── com/sara7a/         # Tests (e.g. DbConnectionTest)
-└── README.md
+│   └── schema_sqlite.sql
+└── src/
+    ├── main/java/
+    │   ├── app/       # JavaFX login, registration, branding, and main app UI
+    │   ├── model/     # User and Message models
+    │   ├── service/   # Authentication, messaging, contact, and favorite logic
+    │   └── storage/   # SQLite loading and saving
+    └── test/java/
+        └── com/sara7a/ # Unit, integration, and database persistence tests
 ```
 
-Key files:
+The application entry point is `app.Sara7aApplication`. `storage.DatabaseManager` creates the schema from the bundled SQL resource when needed and stores application data in `sara7a.db` in the application's working directory. The local database file is ignored by Git.
 
-| Path | Description |
-|------|-------------|
-| [`pom.xml`](pom.xml) | Maven build and dependencies (SQLite JDBC, Lombok) |
-| [`sql/schema_sqlite.sql`](sql/schema_sqlite.sql) | Table definitions for users, contacts, messages, and favorites |
-| [`src/main/java/storage/DatabaseManager.java`](src/main/java/storage/DatabaseManager.java) | SQLite connection (`sara7a.db`) |
-| [`src/main/java/model/User.java`](src/main/java/model/User.java) | User model |
-| [`src/main/java/model/Message.java`](src/main/java/model/Message.java) | Message model |
+## Requirements
 
-## Getting Started
+- JDK 25
+- Maven 3.9 or later
 
-### Prerequisites
+## Build, test, and run
 
-- **JDK 25** (matches `maven.compiler.source` / `target` in [`pom.xml`](pom.xml))
-- **Maven 3.9+**
-- **JavaFX SDK** configured in IntelliJ (or added as a Maven dependency)
-- **SQLite CLI** (optional, only if you initialize the database by hand)
+Run these commands from the project root:
 
-### Setup & Installation
+```bash
+# Compile the project
+mvn compile
 
-1. **Clone the repository**
+# Run unit, integration, and persistence tests
+mvn test
 
-   ```bash
-   git clone https://github.com/Abdelrahman-Syam/Sara7a.git
-   cd Sara7a
-   ```
+# Launch the JavaFX desktop application
+mvn javafx:run
+```
 
-2. **Initialize the local SQLite database** (optional)
+The database and its tables are initialized automatically on the first run. No SQLite CLI setup is needed.
 
-   The app uses a local file named `sara7a.db` in the project root ([`DatabaseManager`](src/main/java/storage/DatabaseManager.java)). Create tables from the schema:
+## Notes
 
-   ```bash
-   sqlite3 sara7a.db < sql/schema_sqlite.sql
-   ```
-
-   Local `.db` files should not be committed. If you change the schema, update [`sql/schema_sqlite.sql`](sql/schema_sqlite.sql) and share that file instead.
-
-3. **Build with Maven**
-
-   ```bash
-   mvn compile
-   ```
-
-4. **Open in IntelliJ IDEA**
-
-   - Open the `Sara7a` folder (or import as a Maven project).
-   - Set the Project SDK to **JDK 25**.
-   - Add the JavaFX SDK libraries and VM options (`--module-path` / `--add-modules`) for your local JavaFX install.
-   - Run the main application class (or tests under `src/test/java`).
-
-## Team Collaboration Guidelines
-
-- Do **not** commit local `.db`, `.sqlite`, or `.sqlite3` database files.
-- If you modify the database structure, update [`sql/schema_sqlite.sql`](sql/schema_sqlite.sql) and commit those changes so teammates can stay in sync.
-- Create feature branches for new tasks and open Pull Requests before merging into `main`.
+- The GUI is a JavaFX desktop app, not a website.
+- Data changes are saved when the application shuts down normally. The app reads the database at startup and uses in-memory data during the session.
+- Tests use isolated temporary or in-memory databases; they do not need the user's local `sara7a.db`.
