@@ -17,6 +17,9 @@ import javafx.scene.shape.*;
 import javafx.scene.text.Font;
 import javafx.stage.Stage;
 import service.AuthService;
+import service.ContactService;
+import service.FavoriteService;
+import service.MessageService;
 import storage.DatabaseManager;
 
 import java.util.OptionalInt;
@@ -25,21 +28,31 @@ public class Sara7aApplication extends Application {
     private static final String PURPLE = "#7047D7";
     private static final String DEEP_PURPLE = "#4B2D9B";
 
-    private final AuthService authService = new AuthService(new DatabaseManager());
+    private final DatabaseManager databaseManager = new DatabaseManager();
+    private final AuthService authService = new AuthService(databaseManager);
+    private final MessageService messageService = new MessageService(databaseManager);
+    private final ContactService contactService = new ContactService(databaseManager, messageService);
+    private final FavoriteService favoriteService = new FavoriteService(databaseManager);
     private boolean registering;
 
-    static void main(String[] args) {
+    public static void main(String[] args) {
         launch(args);
     }
 
     @Override
     public void start(Stage stage) {
+        databaseManager.loadDataAtStartup();
         stage.setTitle("Sara7a");
         stage.setMinWidth(720);
         stage.setMinHeight(520);
         stage.getIcons().add(createWindowIcon());
         showForm(stage);
         stage.show();
+    }
+
+    @Override
+    public void stop() {
+        databaseManager.saveDataAtShutdown();
     }
 
     private void showForm(Stage stage) {
@@ -209,7 +222,7 @@ public class Sara7aApplication extends Application {
         submit.setTextFill(Color.WHITE);
         submit.setStyle("-fx-background-color: " + PURPLE + "; -fx-background-radius: 9; " +
                 "-fx-font-weight: bold; -fx-font-size: 13px;");
-        submit.setOnAction(event -> handleSubmit(username, password, message, registrationView));
+        submit.setOnAction(event -> handleSubmit(stage, username, password, message, registrationView));
 
         Button switchMode = new Button(registrationView
                 ? "Sign in"
@@ -250,23 +263,33 @@ public class Sara7aApplication extends Application {
         return form;
     }
 
-    private void handleSubmit(TextField username, PasswordField password,
+    private void handleSubmit(Stage stage, TextField username, PasswordField password,
                               Label message, boolean registrationView) {
         try {
             if (registrationView) {
                 int id = authService.register(username.getText(), password.getText());
-                message.setText("Account created successfully. Your ID is " + id + ".");
+                showMainApp(stage, id, username.getText().trim());
             } else {
                 OptionalInt id = authService.login(username.getText(), password.getText());
-                message.setText(id.isPresent()
-                        ? "Signed in successfully. User ID: " + id.getAsInt() + "."
-                        : "Your username or password is incorrect.");
+                if (id.isPresent()) {
+                    showMainApp(stage, id.getAsInt(), username.getText().trim());
+                } else {
+                    message.setText("Your username or password is incorrect.");
+                }
             }
         } catch (IllegalArgumentException e) {
             message.setText(e.getMessage());
         } catch (IllegalStateException e) {
             message.setText("There was an error while accessing the database.");
         }
+    }
+
+    private void showMainApp(Stage stage, int userId, String username) {
+        new MainAppView(stage, userId, username, messageService, contactService,
+                favoriteService, () -> {
+                    registering = false;
+                    showForm(stage);
+                });
     }
 
     private Label fieldLabel(String text) {

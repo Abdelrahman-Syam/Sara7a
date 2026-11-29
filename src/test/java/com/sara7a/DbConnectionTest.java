@@ -2,6 +2,7 @@ package com.sara7a;
 
 import model.Message;
 import model.User;
+import org.junit.jupiter.api.Test;
 import storage.DatabaseManager;
 
 import java.nio.file.Files;
@@ -12,6 +13,11 @@ import java.time.LocalDateTime;
 
 /** Manual integration check for SQLite connection and persistence. */
 public class DbConnectionTest {
+
+    @Test
+    void schemaAndPersistenceWorkWithCurrentSchema() throws Exception {
+        main(new String[0]);
+    }
 
     public static void main(String[] args) throws Exception {
         Path tempDatabase = Files.createTempFile("sara7a-persistence-", ".db");
@@ -42,7 +48,7 @@ public class DbConnectionTest {
             try (Statement stmt = conn.createStatement()) {
                 stmt.executeUpdate("INSERT INTO users(user_id, username, password) VALUES " +
                         "(1, 'alice', 'test-a'), (2, 'bob', 'test-b')");
-                stmt.executeUpdate("INSERT INTO contacts(owner_id, contact_id) VALUES (1, 2)");
+                stmt.executeUpdate("INSERT INTO contacts(user_id, contact_id) VALUES (1, 2)");
                 stmt.executeUpdate("INSERT INTO messages(message_id, sender_id, receiver_id, content, is_read, sent_at) " +
                         "VALUES (10, 1, 2, 'Hello Bob', 0, '2026-11-25T12:00:00')");
                 stmt.executeUpdate("INSERT INTO favorites(user_id, message_id) VALUES (2, 10)");

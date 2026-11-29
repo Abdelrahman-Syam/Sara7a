@@ -9,8 +9,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.*;
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Getter
 public class DatabaseManager {
@@ -95,6 +98,10 @@ public class DatabaseManager {
             for (String sql : schema.split(";")) {
                 String command = sql.strip();
                 if (!command.isEmpty() && !command.startsWith("--")) {
+                    if (command.regionMatches(true, 0, "CREATE TABLE ", 0, 13)
+                            && !command.regionMatches(true, 13, "IF NOT EXISTS ", 0, 14)) {
+                        command = "CREATE TABLE IF NOT EXISTS " + command.substring(13);
+                    }
                     stm.execute(command);
                 }
             }
@@ -113,9 +120,9 @@ public class DatabaseManager {
 
     private void loadContacts(Connection conn) throws SQLException {
         try (Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery("SELECT owner_id, contact_id FROM contacts ORDER BY owner_id, contact_id")) {
+             ResultSet rs = stmt.executeQuery("SELECT user_id, contact_id FROM contacts ORDER BY user_id, contact_id")) {
             while (rs.next()) {
-                User owner = users.get(rs.getInt("owner_id"));
+                User owner = users.get(rs.getInt("user_id"));
                 if (owner != null) owner.getContactIds().add(rs.getInt("contact_id"));
             }
         }
@@ -174,6 +181,29 @@ public class DatabaseManager {
     }
 
     private void saveMessages(Connection conn) throws SQLException {
+        Set<Integer> currentMessageIds = new HashSet<>();
+        for (User user : users.values()) {
+            for (Message message : user.getSentMessages()) {
+                currentMessageIds.add(message.getMessageId());
+            }
+        }
+        List<Integer> removedIds = new java.util.ArrayList<>();
+        try (Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery("SELECT message_id FROM messages")) {
+            while (rs.next()) {
+                int messageId = rs.getInt("message_id");
+                if (!currentMessageIds.contains(messageId)) removedIds.add(messageId);
+            }
+        }
+        try (PreparedStatement delete = conn.prepareStatement(
+                "DELETE FROM messages WHERE message_id = ?")) {
+            for (Integer messageId : removedIds) {
+                delete.setInt(1, messageId);
+                delete.addBatch();
+            }
+            delete.executeBatch();
+        }
+
         String sql = "INSERT INTO messages(message_id, sender_id, receiver_id, content, is_read, sent_at) " +
                 "VALUES(?, ?, ?, ?, ?, ?) ON CONFLICT(message_id) DO UPDATE SET " +
                 "content=excluded.content, is_read=excluded.is_read, sent_at=excluded.sent_at";
@@ -194,11 +224,31 @@ public class DatabaseManager {
     }
 
     private void saveContacts(Connection conn) throws SQLException {
-        try (Statement stmt = conn.createStatement()) {
-            stmt.executeUpdate("DELETE FROM contacts");
+        Map<Integer, Set<Integer>> removedByOwner = new LinkedHashMap<>();
+        try (Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery("SELECT user_id, contact_id FROM contacts")) {
+            while (rs.next()) {
+                int ownerId = rs.getInt("user_id");
+                int contactId = rs.getInt("contact_id");
+                User owner = users.get(ownerId);
+                if (owner == null || !owner.getContactIds().contains(contactId)) {
+                    removedByOwner.computeIfAbsent(ownerId, ignored -> new HashSet<>()).add(contactId);
+                }
+            }
+        }
+        try (PreparedStatement delete = conn.prepareStatement(
+                "DELETE FROM contacts WHERE user_id = ? AND contact_id = ?")) {
+            for (Map.Entry<Integer, Set<Integer>> entry : removedByOwner.entrySet()) {
+                for (Integer contactId : entry.getValue()) {
+                    delete.setInt(1, entry.getKey());
+                    delete.setInt(2, contactId);
+                    delete.addBatch();
+                }
+            }
+            delete.executeBatch();
         }
         try (PreparedStatement ps = conn.prepareStatement(
-                "INSERT INTO contacts(owner_id, contact_id) VALUES(?, ?)")) {
+                "INSERT OR IGNORE INTO contacts(user_id, contact_id) VALUES(?, ?)")) {
             for (User user : users.values()) {
                 for (Integer contactId : user.getContactIds()) {
                     ps.setInt(1, user.getUserId());

@@ -17,7 +17,7 @@ public class Message {
     private int senderId;
     private int receiverId;
     private String content;
-    private boolean isRead;
+    private boolean isRead; // 0 = false, 1 = true
     private LocalDateTime sentAt;
 
     public Message(int senderId , int receiverId, String content) {
